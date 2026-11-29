@@ -6,6 +6,7 @@ import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { configureApp } from './../src/common/configure-app';
 import { createDb } from './../src/prisma/db';
+import { PaymentsGateway } from './../src/payments/payments.gateway';
 
 const db = createDb(process.env.DATABASE_URL ?? '');
 const WEBHOOK_SECRET =
@@ -39,7 +40,7 @@ async function deleteUserByEmail(email: string): Promise<void> {
 
 function signWebhook(dataId: string, requestId: string, secret: string) {
   const ts = String(Date.now());
-  const canonical = `id:${dataId};request-id:${requestId};ts:${ts};`;
+  const canonical = `id:${dataId.toLowerCase()};request-id:${requestId};ts:${ts};`;
   const v1 = createHmac('sha256', secret).update(canonical).digest('hex');
   return {
     'x-signature': `ts=${ts},v1=${v1}`,
@@ -47,16 +48,59 @@ function signWebhook(dataId: string, requestId: string, secret: string) {
   };
 }
 
+function mercadoPagoNotification(dataId: string) {
+  return {
+    action: 'payment.updated',
+    api_version: 'v1',
+    data: { id: dataId },
+    date_created: '2026-11-29T15:00:00.000-03:00',
+    id: 987654321,
+    live_mode: false,
+    type: 'payment',
+    user_id: 345122061,
+  };
+}
+
+function postNotification(
+  app: INestApplication<App>,
+  dataId: string,
+  secret: string | undefined,
+  requestId: string,
+) {
+  const path = `/payments/webhook?data.id=${encodeURIComponent(dataId)}&type=payment`;
+  const call = request(app.getHttpServer()).post(path);
+  if (secret) {
+    call.set(signWebhook(dataId, requestId, secret));
+  }
+  return call.send(mercadoPagoNotification(dataId));
+}
+
 describe('Payments webhook (e2e)', () => {
   let app: INestApplication<App>;
   const createdEmails: string[] = [];
+  const paymentStatuses = new Map<string, string>();
 
   beforeEach(async () => {
     process.env.PAGAMENTO_WEBHOOK_SECRET = WEBHOOK_SECRET;
+    paymentStatuses.clear();
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(PaymentsGateway)
+      .useValue({
+        charge: async () => {
+          throw new Error('charge não entra no webhook');
+        },
+        getPayment: async (id: string) => {
+          const status = paymentStatuses.get(id);
+          if (!status) {
+            throw new Error(`stub sem status para ${id}`);
+          }
+          return { id, status };
+        },
+      })
+      .compile();
 
     app = moduleFixture.createNestApplication();
     configureApp(app);
@@ -126,16 +170,13 @@ describe('Payments webhook (e2e)', () => {
       receivedAt: Temporal.Now.instant(),
     });
 
-    const requestId = `req-${Date.now()}`;
-    const headers = signWebhook(gatewayPaymentId, requestId, WEBHOOK_SECRET);
-
-    const response = await request(app.getHttpServer())
-      .post('/payments/webhook')
-      .set(headers)
-      .send({
-        data: { id: gatewayPaymentId },
-        status: 'approved',
-      });
+    paymentStatuses.set(gatewayPaymentId, 'approved');
+    const response = await postNotification(
+      app,
+      gatewayPaymentId,
+      WEBHOOK_SECRET,
+      `req-${Date.now()}`,
+    );
 
     expect(response.status).toBe(200);
 
@@ -190,16 +231,13 @@ describe('Payments webhook (e2e)', () => {
       receivedAt: Temporal.Now.instant(),
     });
 
-    const requestId = `req-rejected-${Date.now()}`;
-    const headers = signWebhook(gatewayPaymentId, requestId, WEBHOOK_SECRET);
-
-    const response = await request(app.getHttpServer())
-      .post('/payments/webhook')
-      .set(headers)
-      .send({
-        data: { id: gatewayPaymentId },
-        status: 'rejected',
-      });
+    paymentStatuses.set(gatewayPaymentId, 'rejected');
+    const response = await postNotification(
+      app,
+      gatewayPaymentId,
+      WEBHOOK_SECRET,
+      `req-rejected-${Date.now()}`,
+    );
 
     expect(response.status).toBe(200);
 
@@ -223,7 +261,7 @@ describe('Payments webhook (e2e)', () => {
     expect(newOrder.body.data.id).not.toBe(order.id);
   });
 
-  it('authenticated expired webhook marks Order EXPIRED without new ACTIVE Subscription; trainer can create new Order (CA5)', async () => {
+  it('authenticated cancelled webhook marks Order EXPIRED without new ACTIVE Subscription; trainer can create new Order (CA5)', async () => {
     const trainer = await registerTrainer(`${Date.now()}-ca5-expired`);
 
     const order = await db.orm.public.Order.create({
@@ -240,16 +278,13 @@ describe('Payments webhook (e2e)', () => {
       receivedAt: Temporal.Now.instant(),
     });
 
-    const requestId = `req-expired-${Date.now()}`;
-    const headers = signWebhook(gatewayPaymentId, requestId, WEBHOOK_SECRET);
-
-    const response = await request(app.getHttpServer())
-      .post('/payments/webhook')
-      .set(headers)
-      .send({
-        data: { id: gatewayPaymentId },
-        status: 'expired',
-      });
+    paymentStatuses.set(gatewayPaymentId, 'cancelled');
+    const response = await postNotification(
+      app,
+      gatewayPaymentId,
+      WEBHOOK_SECRET,
+      `req-expired-${Date.now()}`,
+    );
 
     expect(response.status).toBe(200);
 
@@ -304,28 +339,21 @@ describe('Payments webhook (e2e)', () => {
       receivedAt: Temporal.Now.instant(),
     });
 
-    const wrongSecretHeaders = signWebhook(
+    const wrongSecretResponse = await postNotification(
+      app,
       gatewayPaymentId,
-      `req-wrong-${Date.now()}`,
       'definitely-wrong-secret',
+      `req-wrong-${Date.now()}`,
     );
-
-    const wrongSecretResponse = await request(app.getHttpServer())
-      .post('/payments/webhook')
-      .set(wrongSecretHeaders)
-      .send({
-        data: { id: gatewayPaymentId },
-        status: 'approved',
-      });
 
     expect(wrongSecretResponse.status).toBe(401);
 
-    const missingSignatureResponse = await request(app.getHttpServer())
-      .post('/payments/webhook')
-      .send({
-        data: { id: gatewayPaymentId },
-        status: 'approved',
-      });
+    const missingSignatureResponse = await postNotification(
+      app,
+      gatewayPaymentId,
+      undefined,
+      `req-missing-${Date.now()}`,
+    );
 
     expect(missingSignatureResponse.status).toBe(401);
 
@@ -362,20 +390,13 @@ describe('Payments webhook (e2e)', () => {
       receivedAt: Temporal.Now.instant(),
     });
 
-    const payload = {
-      data: { id: gatewayPaymentId },
-      status: 'approved',
-    };
-
-    const firstHeaders = signWebhook(
+    paymentStatuses.set(gatewayPaymentId, 'approved');
+    const first = await postNotification(
+      app,
       gatewayPaymentId,
-      `req-idem-1-${Date.now()}`,
       WEBHOOK_SECRET,
+      `req-idem-1-${Date.now()}`,
     );
-    const first = await request(app.getHttpServer())
-      .post('/payments/webhook')
-      .set(firstHeaders)
-      .send(payload);
     expect(first.status).toBe(200);
 
     const activeAfterFirst = await db.orm.public.Subscription.first({
@@ -385,15 +406,12 @@ describe('Payments webhook (e2e)', () => {
     expect(activeAfterFirst).not.toBeNull();
     const subscriptionId = activeAfterFirst!.id;
 
-    const secondHeaders = signWebhook(
+    const second = await postNotification(
+      app,
       gatewayPaymentId,
-      `req-idem-2-${Date.now()}`,
       WEBHOOK_SECRET,
+      `req-idem-2-${Date.now()}`,
     );
-    const second = await request(app.getHttpServer())
-      .post('/payments/webhook')
-      .set(secondHeaders)
-      .send(payload);
 
     expect(second.status).toBe(200);
 
@@ -427,18 +445,13 @@ describe('Payments webhook (e2e)', () => {
       receivedAt: Temporal.Now.instant(),
     });
 
-    const headers = signWebhook(
+    paymentStatuses.set(gatewayPaymentId, 'approved');
+    const response = await postNotification(
+      app,
       gatewayPaymentId,
-      `req-terminal-${Date.now()}`,
       WEBHOOK_SECRET,
+      `req-terminal-${Date.now()}`,
     );
-    const response = await request(app.getHttpServer())
-      .post('/payments/webhook')
-      .set(headers)
-      .send({
-        data: { id: gatewayPaymentId },
-        status: 'approved',
-      });
 
     expect(response.status).toBe(200);
 

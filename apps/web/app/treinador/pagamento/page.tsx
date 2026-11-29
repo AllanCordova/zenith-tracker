@@ -9,6 +9,7 @@ import { useCheckoutConfig } from "@/hooks/use-checkout-config";
 import { useCurrentOrder } from "@/hooks/use-current-order";
 import { areaPathForRole, getAccessToken, getSessionUser } from "@/lib/session";
 import { chargeOrder } from "@/repositories/billing";
+import type { MercadoPagoCardFormData } from "@/components/mercadopago-card-payment";
 
 const MercadoPagoCardPayment = dynamic(
   () =>
@@ -63,10 +64,23 @@ export default function PagamentoPage() {
             <MercadoPagoCardPayment
               publicKey={publicKey}
               amount={amount}
-              onSubmit={async (formData) => {
+              onSubmit={async (formData: MercadoPagoCardFormData) => {
                 setError("");
+                const identification = formData.payer?.identification;
                 try {
-                  await chargeOrder({ orderId, token: formData.token });
+                  await chargeOrder({
+                    orderId,
+                    token: formData.token,
+                    paymentMethodId: formData.payment_method_id,
+                    issuerId: formData.issuer_id,
+                    identification:
+                      identification?.type && identification.number
+                        ? {
+                            type: identification.type,
+                            number: identification.number,
+                          }
+                        : undefined,
+                  });
                   router.push("/treinador/pagamento/status");
                 } catch (caught) {
                   if (caught instanceof Error) {

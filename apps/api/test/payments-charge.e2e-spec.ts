@@ -5,15 +5,18 @@ import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { configureApp } from './../src/common/configure-app';
 import { createDb } from './../src/prisma/db';
-import { PaymentsGateway } from './../src/payments/payments.gateway';
+import {
+  PaymentsGateway,
+  type ChargeInput,
+} from './../src/payments/payments.gateway';
 
 const db = createDb(process.env.DATABASE_URL ?? '');
 
-type ChargeCall = {
-  token: string;
-  amountCents: number;
-  idempotencyKey: string;
-  payerEmail: string;
+const cardCharge = {
+  token: 'fake-card-token',
+  paymentMethodId: 'visa',
+  issuerId: '310',
+  identification: { type: 'CPF', number: '19119119100' },
 };
 
 async function deleteUserByEmail(email: string): Promise<void> {
@@ -45,7 +48,7 @@ async function deleteUserByEmail(email: string): Promise<void> {
 describe('Payments charge (e2e)', () => {
   let app: INestApplication<App>;
   const createdEmails: string[] = [];
-  const charges: ChargeCall[] = [];
+  const charges: ChargeInput[] = [];
 
   beforeEach(async () => {
     charges.splice(0);
@@ -55,13 +58,14 @@ describe('Payments charge (e2e)', () => {
     })
       .overrideProvider(PaymentsGateway)
       .useValue({
-        charge: async (input: ChargeCall) => {
+        charge: async (input: ChargeInput) => {
           charges.push(input);
           return {
             gatewayPaymentId: `stub-gw-${charges.length}`,
             status: 'pending',
           };
         },
+        getPayment: async (id: string) => ({ id, status: 'pending' }),
       })
       .compile();
 
@@ -115,7 +119,7 @@ describe('Payments charge (e2e)', () => {
     const response = await request(app.getHttpServer())
       .post(`/billing/orders/${order.id}/charge`)
       .set('Authorization', `Bearer ${trainer.accessToken}`)
-      .send({ token: 'fake-card-token' });
+      .send(cardCharge);
 
     expect(response.status).toBe(201);
     expect(response.body.statusCode).toBe(201);
@@ -145,7 +149,12 @@ describe('Payments charge (e2e)', () => {
       amountCents: 4990,
       idempotencyKey: expect.any(String),
       payerEmail: trainer.email,
+      paymentMethodId: 'visa',
+      issuerId: '310',
+      identification: { type: 'CPF', number: '19119119100' },
+      description: 'Assinatura MONTHLY',
     });
+    expect(charges[0]).not.toHaveProperty('notificationUrl');
     expect(charges[0]!.idempotencyKey.length).toBeGreaterThan(0);
   });
 
@@ -162,7 +171,7 @@ describe('Payments charge (e2e)', () => {
     await request(app.getHttpServer())
       .post(`/billing/orders/${order.id}/charge`)
       .set('Authorization', `Bearer ${trainer.accessToken}`)
-      .send({ token: 'fake-card-token' })
+      .send(cardCharge)
       .expect(201);
 
     const currentOrder = await request(app.getHttpServer())
@@ -212,12 +221,17 @@ describe('Payments charge (e2e)', () => {
     const withAmountCents = await request(app.getHttpServer())
       .post(`/billing/orders/${order.id}/charge`)
       .set('Authorization', `Bearer ${trainer.accessToken}`)
-      .send({ token: 'fake-card-token', amountCents: 1 });
+      .send({ ...cardCharge, amountCents: 1 });
 
     const withPrice = await request(app.getHttpServer())
       .post(`/billing/orders/${order.id}/charge`)
       .set('Authorization', `Bearer ${trainer.accessToken}`)
-      .send({ token: 'fake-card-token', price: 1 });
+      .send({ ...cardCharge, price: 1 });
+
+    const withTransactionAmount = await request(app.getHttpServer())
+      .post(`/billing/orders/${order.id}/charge`)
+      .set('Authorization', `Bearer ${trainer.accessToken}`)
+      .send({ ...cardCharge, transaction_amount: 1 });
 
     expect(withAmountCents.status).toBe(400);
     expect(withAmountCents.body.statusCode).toBe(400);
@@ -226,6 +240,10 @@ describe('Payments charge (e2e)', () => {
     expect(withPrice.status).toBe(400);
     expect(withPrice.body.statusCode).toBe(400);
     expect(withPrice.body).not.toHaveProperty('data');
+
+    expect(withTransactionAmount.status).toBe(400);
+    expect(withTransactionAmount.body.statusCode).toBe(400);
+    expect(withTransactionAmount.body).not.toHaveProperty('data');
 
     expect(charges).toHaveLength(0);
 

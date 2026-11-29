@@ -31,11 +31,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("chargeOrder chama POST /billing/orders/:id/charge com token", async () => {
-  await chargeOrder({ orderId: "order-1", token: "card-token" });
+test("chargeOrder chama POST /billing/orders/:id/charge com token e dados do cartão, sem o valor", async () => {
+  await chargeOrder({
+    orderId: "order-1",
+    token: "card-token",
+    paymentMethodId: "visa",
+    issuerId: "310",
+    identification: { type: "CPF", number: "19119119100" },
+  });
 
   expect(http.post).toHaveBeenCalledWith("/billing/orders/order-1/charge", {
     token: "card-token",
+    paymentMethodId: "visa",
+    issuerId: "310",
+    identification: { type: "CPF", number: "19119119100" },
   });
 });
 
@@ -49,7 +58,11 @@ test("chargeOrder com 4xx/5xx lança Error e não engole a falha", async () => {
   );
 
   await expect(
-    chargeOrder({ orderId: "order-1", token: "card-token" }),
+    chargeOrder({
+      orderId: "order-1",
+      token: "card-token",
+      paymentMethodId: "visa",
+    }),
   ).rejects.toThrow("Gateway Timeout");
 });
 

@@ -22,7 +22,7 @@ export function verifyPagamentoWebhookSignature(input: {
     return false;
   }
 
-  const canonical = `id:${input.dataId};request-id:${input.xRequestId};ts:${ts};`;
+  const canonical = `id:${input.dataId.toLowerCase()};request-id:${input.xRequestId};ts:${ts};`;
   const expected = createHmac('sha256', input.secret)
     .update(canonical)
     .digest('hex');
@@ -32,4 +32,27 @@ export function verifyPagamentoWebhookSignature(input: {
   }
 
   return timingSafeEqual(Buffer.from(expected), Buffer.from(v1));
+}
+
+export function gatewayPaymentIdFromNotification(input: {
+  query: Record<string, unknown>;
+  bodyDataId: string;
+}): string {
+  const literal = input.query['data.id'];
+  if (typeof literal === 'string' && literal.length > 0) {
+    return literal.toLowerCase();
+  }
+
+  const nested = input.query.data;
+  if (nested && typeof nested === 'object' && 'id' in nested) {
+    const id = (nested as { id?: unknown }).id;
+    if (typeof id === 'string' && id.length > 0) {
+      return id.toLowerCase();
+    }
+    if (typeof id === 'number') {
+      return String(id);
+    }
+  }
+
+  return input.bodyDataId.toLowerCase();
 }

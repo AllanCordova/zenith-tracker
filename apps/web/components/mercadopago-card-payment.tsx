@@ -3,10 +3,20 @@
 import { useEffect } from "react";
 import { CardPayment, initMercadoPago } from "@mercadopago/sdk-react";
 
+export type MercadoPagoCardFormData = {
+  token: string;
+  payment_method_id: string;
+  issuer_id: string;
+  payer: {
+    email?: string;
+    identification?: { type?: string; number?: string };
+  };
+};
+
 type Props = {
   publicKey: string;
   amount: number;
-  onSubmit: (formData: { token: string }) => Promise<void>;
+  onSubmit: (formData: MercadoPagoCardFormData) => Promise<void>;
 };
 
 export function MercadoPagoCardPayment({ publicKey, amount, onSubmit }: Props) {

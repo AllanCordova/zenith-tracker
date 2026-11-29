@@ -42,6 +42,6 @@ export class PaymentsController {
     @Param('orderId') orderId: string,
     @Body() dto: ChargeOrderDto,
   ) {
-    return this.paymentsService.chargeOrder(req.user.id, orderId, dto.token);
+    return this.paymentsService.chargeOrder(req.user.id, orderId, dto);
   }
 }
