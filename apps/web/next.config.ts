@@ -6,6 +6,15 @@ const apiInternalUrl = (
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  async redirects() {
+    return [
+      {
+        source: "/entrar",
+        destination: "/login",
+        permanent: false,
+      },
+    ];
+  },
   async rewrites() {
     return [
       { source: "/auth/:path*", destination: `${apiInternalUrl}/auth/:path*` },
