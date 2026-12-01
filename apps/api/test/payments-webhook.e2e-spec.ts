@@ -50,14 +50,20 @@ function signWebhook(dataId: string, requestId: string, secret: string) {
 
 function mercadoPagoNotification(dataId: string) {
   return {
-    action: 'payment.updated',
+    action: 'order.processed',
     api_version: 'v1',
-    data: { id: dataId },
+    application_id: '7255333517291496',
+    data: {
+      id: dataId,
+      status: 'processed',
+      status_detail: 'accredited',
+      external_reference: 'ext_ref_1234',
+      type: 'online',
+    },
     date_created: '2026-11-29T15:00:00.000-03:00',
-    id: 987654321,
     live_mode: false,
-    type: 'payment',
-    user_id: 345122061,
+    type: 'order',
+    user_id: '3864414001',
   };
 }
 
@@ -67,7 +73,7 @@ function postNotification(
   secret: string | undefined,
   requestId: string,
 ) {
-  const path = `/payments/webhook?data.id=${encodeURIComponent(dataId)}&type=payment`;
+  const path = `/payments/webhook?data.id=${encodeURIComponent(dataId)}&type=order`;
   const call = request(app.getHttpServer()).post(path);
   if (secret) {
     call.set(signWebhook(dataId, requestId, secret));

@@ -1,18 +1,9 @@
-import { BadGatewayException } from '@nestjs/common';
+import { UnprocessableEntityException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { MercadoPagoPaymentsGateway } from './mercadopago.gateway';
 import type { ChargeInput } from './payments.gateway';
 
-const createMock = jest.fn();
-const getMock = jest.fn();
-
-jest.mock('mercadopago', () => ({
-  MercadoPagoConfig: jest.fn().mockImplementation(() => ({})),
-  Payment: jest.fn().mockImplementation(() => ({
-    create: createMock,
-    get: getMock,
-  })),
-}));
+const fetchMock = jest.fn();
 
 const chargeInput: ChargeInput = {
   token: 'card-token',
@@ -32,52 +23,81 @@ describe('MercadoPagoPaymentsGateway', () => {
   } as unknown as ConfigService;
 
   beforeEach(() => {
-    createMock.mockReset();
-    getMock.mockReset();
-    createMock.mockResolvedValue({ id: 12345, status: 'pending' });
+    fetchMock.mockReset();
+    global.fetch = fetchMock;
+    fetchMock.mockResolvedValue(
+      jsonResponse(201, {
+        id: 'ORD01',
+        status: 'processed',
+        status_detail: 'accredited',
+      }),
+    );
   });
 
-  it('chama payment.create no formato do Mercado Pago, com o valor do pedido', async () => {
+  it('cria uma order com o valor do pedido e traduz processed em approved', async () => {
     const gateway = new MercadoPagoPaymentsGateway(config);
     const result = await gateway.charge(chargeInput);
 
-    expect(createMock).toHaveBeenCalledTimes(1);
-    expect(createMock).toHaveBeenCalledWith({
-      body: {
-        transaction_amount: 49.9,
-        token: 'card-token',
-        description: 'Assinatura MONTHLY',
-        installments: 1,
-        payment_method_id: 'visa',
-        issuer_id: 310,
-        payer: {
-          email: 'treinador@example.com',
-          identification: { type: 'CPF', number: '19119119100' },
-        },
-        notification_url: 'https://api.example.com/payments/webhook',
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://api.mercadopago.com/v1/orders');
+    expect(init.method).toBe('POST');
+    expect(init.headers).toMatchObject({
+      Authorization: 'Bearer TEST-sandbox-access-token',
+      'X-Idempotency-Key': 'order-1-charge',
+    });
+    expect(JSON.parse(String(init.body))).toEqual({
+      type: 'online',
+      processing_mode: 'automatic',
+      total_amount: '49.90',
+      external_reference: 'Assinatura_MONTHLY',
+      payer: {
+        email: 'treinador@example.com',
+        identification: { type: 'CPF', number: '19119119100' },
       },
-      requestOptions: { idempotencyKey: 'order-1-charge' },
+      transactions: {
+        payments: [
+          {
+            amount: '49.90',
+            payment_method: {
+              id: 'visa',
+              type: 'credit_card',
+              token: 'card-token',
+              installments: 1,
+            },
+          },
+        ],
+      },
     });
     expect(result).toEqual({
-      gatewayPaymentId: '12345',
-      status: 'pending',
-    });
-  });
-
-  it('consulta o pagamento pelo id da notificação', async () => {
-    getMock.mockResolvedValue({ id: 12345, status: 'approved' });
-    const gateway = new MercadoPagoPaymentsGateway(config);
-
-    await expect(gateway.getPayment('12345')).resolves.toEqual({
-      id: '12345',
+      gatewayPaymentId: 'ORD01',
       status: 'approved',
     });
-    expect(getMock).toHaveBeenCalledWith({ id: '12345' });
   });
 
-  it('converte falha do SDK em BadGatewayException com detalhe', async () => {
-    createMock.mockRejectedValue(
-      new Error('Unauthorized use of live credentials'),
+  it('consulta a order e traduz failed em rejected', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(200, {
+        id: 'ORD01',
+        status: 'failed',
+        status_detail: 'failed',
+      }),
+    );
+    const gateway = new MercadoPagoPaymentsGateway(config);
+
+    await expect(gateway.getPayment('ORD01')).resolves.toEqual({
+      id: 'ORD01',
+      status: 'rejected',
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.mercadopago.com/v1/orders/ORD01',
+      expect.objectContaining({ method: 'GET' }),
+    );
+  });
+
+  it('devolve 422 com o detalhe quando o Mercado Pago recusa a order', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(401, { message: 'Unauthorized use of live credentials' }),
     );
     const gateway = new MercadoPagoPaymentsGateway(config);
 
@@ -88,7 +108,16 @@ describe('MercadoPagoPaymentsGateway', () => {
       },
     });
     await expect(gateway.charge(chargeInput)).rejects.toBeInstanceOf(
-      BadGatewayException,
+      UnprocessableEntityException,
     );
   });
 });
+
+function jsonResponse(status: number, body: unknown): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+    text: async () => JSON.stringify(body),
+  } as Response;
+}

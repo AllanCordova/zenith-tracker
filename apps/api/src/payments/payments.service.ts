@@ -51,7 +51,7 @@ export class PaymentsService {
       throw new NotFoundException('Treinador não encontrado');
     }
 
-    const idempotencyKey = `order-${orderId}-charge`;
+    const idempotencyKey = `order-${orderId}-order`;
     const notificationUrl = this.config.get<string>('PAGAMENTO_NOTIFICATION_URL');
     const charged = await this.gateway.charge({
       token: input.token,

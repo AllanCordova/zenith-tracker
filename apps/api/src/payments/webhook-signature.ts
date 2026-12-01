@@ -38,21 +38,30 @@ export function gatewayPaymentIdFromNotification(input: {
   query: Record<string, unknown>;
   bodyDataId: string;
 }): string {
-  const literal = input.query['data.id'];
+  const queryId = queryDataId(input.query);
+  const bodyId = input.bodyDataId;
+  if (queryId && queryId.toLowerCase() === bodyId.toLowerCase()) {
+    return bodyId === bodyId.toLowerCase() ? queryId : bodyId;
+  }
+  return queryId ?? bodyId;
+}
+
+function queryDataId(query: Record<string, unknown>): string | undefined {
+  const literal = query['data.id'];
   if (typeof literal === 'string' && literal.length > 0) {
-    return literal.toLowerCase();
+    return literal;
   }
 
-  const nested = input.query.data;
+  const nested = query.data;
   if (nested && typeof nested === 'object' && 'id' in nested) {
     const id = (nested as { id?: unknown }).id;
     if (typeof id === 'string' && id.length > 0) {
-      return id.toLowerCase();
+      return id;
     }
     if (typeof id === 'number') {
       return String(id);
     }
   }
 
-  return input.bodyDataId.toLowerCase();
+  return undefined;
 }
