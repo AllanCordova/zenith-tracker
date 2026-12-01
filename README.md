@@ -41,7 +41,7 @@ Root Directory vazio nos dois serviços.
 Build da API:
 
 ```bash
-npm ci --include=dev --prefix apps/api && npm run build --prefix apps/api && npm exec --prefix apps/api -- prisma db migrate --yes
+npm ci --include=dev --prefix apps/api && npm run build --prefix apps/api && (cd apps/api && npx prisma db migrate --yes)
 ```
 
 Start da API: `npm run start:prod --prefix apps/api` (`node dist/main`; o `tsconfig` compila `src/main.ts` para `dist/main.js`).
