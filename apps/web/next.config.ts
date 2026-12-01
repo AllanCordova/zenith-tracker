@@ -34,6 +34,12 @@ const nextConfig: NextConfig = {
         source: "/trainer/:path*",
         destination: `${apiInternalUrl}/trainer/:path*`,
       },
+      { source: "/docs", destination: `${apiInternalUrl}/docs` },
+      {
+        source: "/docs/:path*",
+        destination: `${apiInternalUrl}/docs/:path*`,
+      },
+      { source: "/docs-json", destination: `${apiInternalUrl}/docs-json` },
     ];
   },
 };

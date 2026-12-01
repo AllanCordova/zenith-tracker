@@ -26,9 +26,9 @@ Acompanhamento nutricional para treinos híbridos: o aluno vê se o dia fechou s
 
 O banco é o Neon. No Render, API e Next sobem no mesmo Web Service, plano Free: o formulário tem um campo de build e um de start. Não há npm workspaces. A API escuta em `3001`; o Next escuta na `PORT` que o Render escolhe e encaminha `/auth`, `/billing` e `/payments` para `127.0.0.1:3001`.
 
-- **Frontend:** ainda não publicado
-- **API:** ainda não publicada
-- **Swagger:** ainda não publicado
+- **Frontend:** https://zenith-tracker.onrender.com
+- **API:** https://zenith-tracker.onrender.com
+- **Swagger:** https://zenith-tracker.onrender.com/docs
 
 Os valores ficam na tela de environment do Render. No Git só entram os nomes.
 
