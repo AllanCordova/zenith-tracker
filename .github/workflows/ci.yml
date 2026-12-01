@@ -30,7 +30,10 @@ jobs:
 
     env:
       # Banco descartável deste job, o mesmo do Compose. Não é a URL de produção.
+      # Sem pooler: a CLI (DIRECT_URL) e a API (DATABASE_URL) usam o mesmo serviço.
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      FRONTEND_URL: http://localhost:3000
 
     steps:
       - uses: actions/checkout@v4

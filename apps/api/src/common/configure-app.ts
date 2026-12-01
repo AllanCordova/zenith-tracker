@@ -1,14 +1,14 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { HttpExceptionFilter } from './http-exception.filter';
 import { ResponseInterceptor } from './response.interceptor';
 import { useSecurityHeaders } from './security-headers';
 import { setupSwagger } from './setup-swagger';
 
-const UI_ORIGIN = process.env.WEB_ORIGIN || 'http://localhost:3000';
-
 export function configureApp(app: INestApplication): void {
+  const origin = app.get(ConfigService).getOrThrow<string>('FRONTEND_URL');
   useSecurityHeaders(app);
-  app.enableCors({ origin: UI_ORIGIN });
+  app.enableCors({ origin });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

@@ -20,18 +20,41 @@ Acompanhamento nutricional para treinos híbridos: o aluno vê se o dia fechou s
 - **Web:** Next.js 16 (React, App Router, Tailwind 4) — `apps/web`
 - **Pagamento:** Mercado Pago Checkout Transparente (sandbox)
 - **Banco local:** Docker Compose na raiz
-- **Banco de produção:** Vercel Postgres
+- **Banco de produção:** Neon, PostgreSQL 16, São Paulo (AWS South America East 1), com pooler
 
 ## Em produção
 
-O Compose de produção sobe o Postgres, a API, o Next e o conector do túnel da Cloudflare. O banco fica na rede do Compose (`postgres:5432`), sem porta publicada no host. O projeto Docker se chama `zenith-prod`, separado do Compose de desenvolvimento.
+O banco é o Neon. A API e o Next são Web Services no Render, plano Free, cada um com o seu endereço. Não há npm workspaces: os comandos usam `--prefix`. O Next não é site estático.
+
+- **Frontend:** ainda não publicado
+- **API:** ainda não publicada
+- **Swagger:** ainda não publicado
+
+Os valores ficam na tela de environment do Render. No Git só entram os nomes.
+
+Na API: `DATABASE_URL` é a string do Neon **com pooler**; `DIRECT_URL` é a string **direta**; `JWT_SECRET` é um segredo novo, diferente do de desenvolvimento; `FRONTEND_URL` é a origem pública do Next, sem barra no fim; `PAGAMENTO_ACCESS_TOKEN`, `PAGAMENTO_PUBLIC_KEY` e `PAGAMENTO_WEBHOOK_SECRET` continuam os de **teste**; `PAGAMENTO_NOTIFICATION_URL` é `https://<api>/payments/webhook`.
+
+No Next, definidas **antes** do build: `NEXT_PUBLIC_API_URL` e `API_INTERNAL_URL`, as duas com a origem pública da API, sem barra no fim. Mudar a variável depois do build não altera o JavaScript já gerado.
+
+Root Directory vazio nos dois serviços.
+
+Build da API:
 
 ```bash
-cp .env.prod.example .env.prod
-docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+npm ci --include=dev --prefix apps/api && npm run build --prefix apps/api && npm exec --prefix apps/api -- prisma db migrate --yes
 ```
 
-Preencha o `.env.prod` antes, inclusive `CLOUDFLARE_TUNNEL_TOKEN`. No túnel, o hostname público aponta para `http://web:3000`. O Next encaminha `/auth`, `/billing` e `/payments` para a API. A notificação do Mercado Pago usa `https://<host>/payments/webhook`.
+Start da API: `npm run start:prod --prefix apps/api` (`node dist/main`; o `tsconfig` compila `src/main.ts` para `dist/main.js`).
+
+Build do Next:
+
+```bash
+npm ci --include=dev --prefix apps/web && npm run build --prefix apps/web
+```
+
+Start do Next: `npm run start --prefix apps/web`.
+
+`prisma db migrate` é o que este repositório usa no lugar de `migrate deploy`: aplica o pacote já commitado e não cria migration. A CLI lê `DIRECT_URL`. O processo da API lê `DATABASE_URL`. Sem `FRONTEND_URL` a API não sobe, e o CORS aceita só essa origem.
 
 ## Quick Start
 
@@ -49,7 +72,7 @@ npm install --prefix apps/web
 cp apps/api/.env.example apps/api/.env
 ```
 
-Abra `apps/api/.env` e troque o `JWT_SECRET` vazio por um texto desta máquina, por exemplo `dev-only-secret`. Sem ele a API não assina o token. `DATABASE_URL` já aponta para o Compose. `PAGAMENTO_ACCESS_TOKEN`, `PAGAMENTO_PUBLIC_KEY` e `PAGAMENTO_WEBHOOK_SECRET` podem ficar vazios para cadastro, login e Pedido. Preencha os três antes de abrir o checkout ou cobrar no Mercado Pago.
+Abra `apps/api/.env` e troque o `JWT_SECRET` vazio por um texto desta máquina, por exemplo `dev-only-secret`. Sem ele a API não assina o token. `DATABASE_URL` e `DIRECT_URL` já apontam para o Compose: no Docker local as duas são iguais, porque não há pooler. `FRONTEND_URL` fica `http://localhost:3000`. Sem ela a API não sobe. `PAGAMENTO_ACCESS_TOKEN`, `PAGAMENTO_PUBLIC_KEY` e `PAGAMENTO_WEBHOOK_SECRET` podem ficar vazios para cadastro, login e Pedido. Preencha os três antes de abrir o checkout ou cobrar no Mercado Pago.
 
 ```bash
 # Cria as tabelas no banco novo. Prisma 8 aplica o pacote de migrations com db migrate.
