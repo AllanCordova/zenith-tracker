@@ -28,7 +28,12 @@ export class PaymentsService {
   async chargeOrder(
     trainerId: string,
     orderId: string,
-    token: string,
+    input: {
+      token: string;
+      paymentMethodId: string;
+      issuerId?: string;
+      identification?: { type: string; number: string };
+    },
   ): Promise<PaymentResponse> {
     const order = await this.prisma.db.orm.public.Order.first({
       id: orderId,
@@ -46,12 +51,18 @@ export class PaymentsService {
       throw new NotFoundException('Treinador não encontrado');
     }
 
-    const idempotencyKey = `order-${orderId}-charge`;
+    const idempotencyKey = `order-${orderId}-order`;
+    const notificationUrl = this.config.get<string>('PAGAMENTO_NOTIFICATION_URL');
     const charged = await this.gateway.charge({
-      token,
+      token: input.token,
       amountCents: order.amountCents,
       idempotencyKey,
       payerEmail: trainer.email,
+      paymentMethodId: input.paymentMethodId,
+      description: `Assinatura ${order.planCode}`,
+      issuerId: input.issuerId,
+      identification: input.identification,
+      ...(notificationUrl ? { notificationUrl } : {}),
     });
 
     const payment = await this.prisma.db.orm.public.Payment.create({
@@ -79,7 +90,6 @@ export class PaymentsService {
     xSignature: string | undefined;
     xRequestId: string | undefined;
     gatewayPaymentId: string;
-    status: string;
   }): Promise<{ received: true }> {
     const secret = this.config.getOrThrow<string>('PAGAMENTO_WEBHOOK_SECRET');
     const valid = verifyPagamentoWebhookSignature({
@@ -92,14 +102,8 @@ export class PaymentsService {
       throw new UnauthorizedException('Assinatura do webhook inválida');
     }
 
-    const orderStatus =
-      input.status === 'approved'
-        ? 'PAID'
-        : input.status === 'rejected'
-          ? 'REFUSED'
-          : input.status === 'expired'
-            ? 'EXPIRED'
-            : null;
+    const remote = await this.gateway.getPayment(input.gatewayPaymentId);
+    const orderStatus = orderStatusFromGateway(remote.status);
     if (!orderStatus) {
       return { received: true };
     }
@@ -148,4 +152,19 @@ export class PaymentsService {
 
     return { received: true };
   }
+}
+
+function orderStatusFromGateway(
+  status: string,
+): 'PAID' | 'REFUSED' | 'EXPIRED' | null {
+  if (status === 'approved') {
+    return 'PAID';
+  }
+  if (status === 'rejected') {
+    return 'REFUSED';
+  }
+  if (status === 'cancelled' || status === 'expired') {
+    return 'EXPIRED';
+  }
+  return null;
 }

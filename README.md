@@ -24,7 +24,14 @@ Acompanhamento nutricional para treinos híbridos: o aluno vê se o dia fechou s
 
 ## Em produção
 
-A partir da Entrega 3.
+O Compose de produção sobe o Postgres, a API, o Next e o conector do túnel da Cloudflare. O banco fica na rede do Compose (`postgres:5432`), sem porta publicada no host. O projeto Docker se chama `zenith-prod`, separado do Compose de desenvolvimento.
+
+```bash
+cp .env.prod.example .env.prod
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+```
+
+Preencha o `.env.prod` antes, inclusive `CLOUDFLARE_TUNNEL_TOKEN`. No túnel, o hostname público aponta para `http://web:3000`. O Next encaminha `/auth`, `/billing` e `/payments` para a API. A notificação do Mercado Pago usa `https://<host>/payments/webhook`.
 
 ## Quick Start
 

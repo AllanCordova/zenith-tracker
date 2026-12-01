@@ -8,7 +8,18 @@ import { renderWithQuery } from "./query-wrapper";
 const { push, cardPayment } = vi.hoisted(() => ({
   push: vi.fn(),
   cardPayment: {
-    onSubmit: null as null | ((formData: { token: string }) => Promise<void>),
+    onSubmit: null as
+      | null
+      | ((formData: {
+          token: string;
+          payment_method_id: string;
+          issuer_id: string;
+          transaction_amount?: number;
+          payer?: {
+            email?: string;
+            identification?: { type?: string; number?: string };
+          };
+        }) => Promise<void>),
   },
 }));
 
@@ -22,7 +33,16 @@ vi.mock("next/dynamic", () => ({
       onSubmit,
       amount,
     }: {
-      onSubmit: (formData: { token: string }) => Promise<void>;
+      onSubmit: (formData: {
+        token: string;
+        payment_method_id: string;
+        issuer_id: string;
+        transaction_amount?: number;
+        payer?: {
+          email?: string;
+          identification?: { type?: string; number?: string };
+        };
+      }) => Promise<void>;
       amount: number;
       publicKey: string;
     }) {
@@ -77,12 +97,24 @@ test("onSubmit chama charge e navega para /treinador/pagamento/status", async ()
   });
 
   expect(cardPayment.onSubmit).toBeTypeOf("function");
-  await cardPayment.onSubmit!({ token: "card-token" });
+  await cardPayment.onSubmit!({
+    token: "card-token",
+    payment_method_id: "visa",
+    issuer_id: "310",
+    transaction_amount: 1,
+    payer: {
+      email: "outro@example.com",
+      identification: { type: "CPF", number: "19119119100" },
+    },
+  });
 
   await waitFor(() => {
     expect(charge).toHaveBeenCalledWith({
       orderId: "order-1",
       token: "card-token",
+      paymentMethodId: "visa",
+      issuerId: "310",
+      identification: { type: "CPF", number: "19119119100" },
     });
     expect(push).toHaveBeenCalledWith("/treinador/pagamento/status");
   });
@@ -117,7 +149,11 @@ test("falha no charge não navega e mostra erro", async () => {
     expect(screen.getByTestId("mp-card-form")).toBeDefined();
   });
 
-  await cardPayment.onSubmit!({ token: "card-token" });
+  await cardPayment.onSubmit!({
+    token: "card-token",
+    payment_method_id: "visa",
+    issuer_id: "310",
+  });
 
   await waitFor(() => {
     expect(screen.getByRole("alert").textContent).toMatch(

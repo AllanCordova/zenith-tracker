@@ -94,10 +94,20 @@ export async function getCheckoutConfig(): Promise<CheckoutConfig | undefined> {
 export async function chargeOrder(input: {
   orderId: string;
   token: string;
+  paymentMethodId: string;
+  issuerId?: string;
+  identification?: { type: string; number: string };
 }): Promise<Payment | undefined> {
   const response = await http.post<Envelope<Payment> & ErrorEnvelope>(
     `/billing/orders/${input.orderId}/charge`,
-    { token: input.token },
+    {
+      token: input.token,
+      paymentMethodId: input.paymentMethodId,
+      ...(input.issuerId ? { issuerId: input.issuerId } : {}),
+      ...(input.identification
+        ? { identification: input.identification }
+        : {}),
+    },
   );
   if (response.status >= 400) {
     const message = response.data.message;

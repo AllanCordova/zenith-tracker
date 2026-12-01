@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Req,
 } from '@nestjs/common';
 import {
   ApiOkResponse,
@@ -15,6 +16,7 @@ import {
 import { ErrorEnvelopeDto } from '../common/http-envelope.dto';
 import { WebhookNotificationDto } from './dto/webhook-notification.dto';
 import { PaymentsService } from './payments.service';
+import { gatewayPaymentIdFromNotification } from './webhook-signature';
 
 @ApiTags('payments')
 @Controller('payments')
@@ -32,13 +34,16 @@ export class PaymentsWebhookController {
   webhook(
     @Headers('x-signature') xSignature: string | undefined,
     @Headers('x-request-id') xRequestId: string | undefined,
+    @Req() req: { query: Record<string, unknown> },
     @Body() dto: WebhookNotificationDto,
   ) {
     return this.paymentsService.handleWebhook({
       xSignature,
       xRequestId,
-      gatewayPaymentId: dto.data.id,
-      status: dto.status,
+      gatewayPaymentId: gatewayPaymentIdFromNotification({
+        query: req.query,
+        bodyDataId: dto.data.id,
+      }),
     });
   }
 }
