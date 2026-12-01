@@ -24,7 +24,7 @@ Acompanhamento nutricional para treinos híbridos: o aluno vê se o dia fechou s
 
 ## Em produção
 
-O banco é o Neon. A API e o Next são Web Services no Render, plano Free, cada um com o seu endereço. Não há npm workspaces: os comandos usam `--prefix`. O Next não é site estático.
+O banco é o Neon. No Render, API e Next sobem no mesmo Web Service, plano Free: o formulário tem um campo de build e um de start. Não há npm workspaces. A API escuta em `3001`; o Next escuta na `PORT` que o Render escolhe e encaminha `/auth`, `/billing` e `/payments` para `127.0.0.1:3001`.
 
 - **Frontend:** ainda não publicado
 - **API:** ainda não publicada
@@ -34,25 +34,21 @@ Os valores ficam na tela de environment do Render. No Git só entram os nomes.
 
 Na API: `DATABASE_URL` é a string do Neon **com pooler**; `DIRECT_URL` é a string **direta**; `JWT_SECRET` é um segredo novo, diferente do de desenvolvimento; `FRONTEND_URL` é a origem pública do Next, sem barra no fim; `PAGAMENTO_ACCESS_TOKEN`, `PAGAMENTO_PUBLIC_KEY` e `PAGAMENTO_WEBHOOK_SECRET` continuam os de **teste**; `PAGAMENTO_NOTIFICATION_URL` é `https://<api>/payments/webhook`.
 
-No Next, definidas **antes** do build: `NEXT_PUBLIC_API_URL` e `API_INTERNAL_URL`, as duas com a origem pública da API, sem barra no fim. Mudar a variável depois do build não altera o JavaScript já gerado.
+No Next, definidas **antes** do build: `NEXT_PUBLIC_API_URL` é a origem pública deste serviço, sem barra no fim. `API_INTERNAL_URL` pode ficar vazia: o padrão é `http://127.0.0.1:3001`. Mudar a variável depois do build não altera o JavaScript já gerado.
 
-Root Directory vazio nos dois serviços.
+Root Directory vazio.
 
-Build da API:
-
-```bash
-npm ci --include=dev --prefix apps/api && npm run build --prefix apps/api && (cd apps/api && npx prisma db migrate --yes)
-```
-
-Start da API: `npm run start:prod --prefix apps/api` (`node dist/main`; o `tsconfig` compila `src/main.ts` para `dist/main.js`).
-
-Build do Next:
+Build:
 
 ```bash
-npm ci --include=dev --prefix apps/web && npm run build --prefix apps/web
+npm ci --include=dev --prefix apps/api && npm run build --prefix apps/api && (cd apps/api && npx prisma db migrate --yes) && npm ci --include=dev --prefix apps/web && npm run build --prefix apps/web
 ```
 
-Start do Next: `npm run start --prefix apps/web`.
+Start:
+
+```bash
+(cd apps/api && PORT=3001 npm run start:prod) & npm run start --prefix apps/web -- -H 0.0.0.0
+```
 
 `prisma db migrate` é o que este repositório usa no lugar de `migrate deploy`: aplica o pacote já commitado e não cria migration. A CLI lê `DIRECT_URL`. O processo da API lê `DATABASE_URL`. Sem `FRONTEND_URL` a API não sobe, e o CORS aceita só essa origem.
 
