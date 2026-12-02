@@ -43,7 +43,7 @@
   - `apps/web`: **Vitest** + Testing Library + **ESLint** (`eslint`, não `next lint`)
 - **Pagamento:** Mercado Pago (**Checkout Transparente**) em **sandbox**
 - **Banco local:** PostgreSQL via Docker Compose na raiz
-- **Banco de produção:** Vercel Postgres, com URL de *connection pooling* do Prisma
+- **Banco de produção:** Neon, PostgreSQL 16, região AWS South America East 1 (São Paulo). A API usa a string com pooler; a CLI do Prisma usa a string direta
 
 ### Dependências além do gerador
 
@@ -84,7 +84,7 @@ O `nest new` / `create-next-app` trazem o esqueleto. **Só entra no projeto o qu
 
 **Resposta e erro (ID10).** Interceptor global de sucesso: `{ statusCode, data }`. Exception filter global: `{ statusCode, message, error }`. Sem stack, senha, token ou chave de gateway no corpo, no log commitável ou no Swagger de exemplo.
 
-**Segredos (ID17, ID21).** `ConfigModule` lê `.env` local (arquivo gitignored) e as variáveis da plataforma em CI/produção. `DATABASE_URL`, `JWT_SECRET`, `PAGAMENTO_ACCESS_TOKEN`, `PAGAMENTO_PUBLIC_KEY`, `PAGAMENTO_WEBHOOK_SECRET`, `PAGAMENTO_NOTIFICATION_URL`, `WEB_ORIGIN`, `NEXT_PUBLIC_API_URL` e `CLOUDFLARE_TUNNEL_TOKEN` **nunca** aparecem no Git, em YAML de workflow em claro, nem neste documento. No repositório ficam só os **nomes** em `apps/api/.env.example` e `.env.prod.example`.
+**Segredos (ID17, ID21).** `ConfigModule` lê `.env` local (arquivo gitignored) e as variáveis da plataforma em CI/produção. `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `PAGAMENTO_ACCESS_TOKEN`, `PAGAMENTO_PUBLIC_KEY`, `PAGAMENTO_WEBHOOK_SECRET`, `PAGAMENTO_NOTIFICATION_URL`, `FRONTEND_URL`, `NEXT_PUBLIC_API_URL`, `API_INTERNAL_URL` e `CLOUDFLARE_TUNNEL_TOKEN` **nunca** aparecem no Git, em YAML de workflow em claro, nem neste documento. No repositório ficam só os **nomes** em `apps/api/.env.example` e `.env.prod.example`. `DATABASE_URL` de produção é a string do Neon **com pooler** e alimenta o `PrismaService`. `DIRECT_URL` é a string **direta** e alimenta só a CLI, em `apps/api/prisma.config.ts`. A CLI do Prisma 8 avalia esse arquivo com a leitura de `.env` desligada; o arquivo importa `dotenv/config` (já instalado com `@nestjs/config`) para achar `DIRECT_URL` na máquina local. Variável já presente no ambiente, como no CI e no Render, não é sobrescrita. `FRONTEND_URL` é a origem pública do Next: o CORS aceita só ela, e a API não sobe se a variável faltar.
 
 **Pagamento (ID20, ID21).** Mercado Pago **Checkout Transparente** em sandbox. O Pedido (`Order`) nasce na API, já `PENDING`, com o **valor lido do banco**, **antes** da cobrança. O front monta o formulário do Mercado Pago no próprio produto; o SDK devolve um **token** de cartão — o número do cartão não passa pela NestJS. A API cria uma order no Mercado Pago (`POST /v1/orders`) com **chave de idempotência**, o token, o meio de pagamento e o valor do Pedido (nunca o valor vindo do browser). A notificação do tópico Order traz `data.id` da order e pode repetir o status no corpo: depois de validar o HMAC, a API consulta a order e traduz `processed` em aprovado. Quem muda `Order` para `PAID` / `REFUSED` / `EXPIRED` é esse **webhook** público; a tela de status do Next **não** confirma pagamento: só consulta o Pedido. Notificação inválida ou repetida não altera de novo Pedido nem `Subscription`.
 
@@ -315,9 +315,11 @@ Unicidade: `User.email`; par (`trainerId`, `studentId`) em `Enrollment`; no máx
 
 | Ambiente | Onde roda | Como conecta |
 | :--- | :--- | :--- |
-| **Local** | PostgreSQL no Docker Compose da raiz | `DATABASE_URL` no `.env` de `apps/api` (gitignored) |
-| **CI** | Serviço Postgres no GitHub Actions | `DATABASE_URL` injetada no job, apontando ao serviço — não é a de produção |
-| **Produção** | Vercel Postgres | `DATABASE_URL` nos secrets da plataforma, **URL de pooling** do Prisma |
+| **Local** | PostgreSQL 16 no Docker Compose da raiz | `DATABASE_URL` e `DIRECT_URL` iguais, no `.env` de `apps/api` (gitignored). Não há pooler |
+| **CI** | Postgres 16 no GitHub Actions | As duas variáveis no job, apontando ao serviço. Não são as de produção |
+| **Produção** | Neon, PostgreSQL 16, AWS South America East 1 (São Paulo) | `DATABASE_URL` é a string **com pooler**, lida pelo `PrismaService`. `DIRECT_URL` é a string **direta**, lida pela CLI no `prisma db migrate`. As duas ficam nos segredos do Render, nunca no Git |
+
+O Prisma 8 não tem `migrate deploy`. Quem aplica em produção o pacote de migrations já commitado — sem criar migration nova — é `npx prisma db migrate`. Ele roda no build do serviço da API, porque o plano gratuito não oferece shell.
 
 > 🔒 Credenciais **nunca** aparecem no repositório — nem em código, nem em
 > YAML, nem em doc. Só nos *secrets* da plataforma.

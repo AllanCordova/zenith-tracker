@@ -38,6 +38,12 @@ loadEnvFile(resolve(__dirname, '../.env'));
 process.env.JWT_SECRET ??= 'e2e-only-jwt-secret';
 process.env.DATABASE_URL ??=
   'postgresql://postgres:postgres@127.0.0.1:5432/postgres';
+if (!process.env.DIRECT_URL) {
+  process.env.DIRECT_URL = process.env.DATABASE_URL;
+}
+if (!process.env.FRONTEND_URL) {
+  process.env.FRONTEND_URL = 'http://localhost:3000';
+}
 if (!process.env.PAGAMENTO_PUBLIC_KEY) {
   process.env.PAGAMENTO_PUBLIC_KEY = 'TEST-PUBLIC-KEY';
 }
