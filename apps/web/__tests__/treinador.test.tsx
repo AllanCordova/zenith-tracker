@@ -154,3 +154,43 @@ test("Pedido PENDING sem Assinatura ACTIVE: reabrir painel mantém contratar e n
   expect(chargeOrder).not.toHaveBeenCalled();
   expect(httpPost).not.toHaveBeenCalled();
 });
+
+test("painel atualiza para Assinatura ativa quando a consulta seguinte confirma, sem reload", async () => {
+  saveSession("jwt-treinador", {
+    id: "user-2",
+    name: "Téo Treinador",
+    email: "teo@example.com",
+    role: "TRAINER",
+  });
+
+  let paid = false;
+  vi.spyOn(billing, "getCurrentSubscription").mockImplementation(() => {
+    if (!paid) {
+      return Promise.resolve(null);
+    }
+    return Promise.resolve({
+      id: "sub-1",
+      trainerId: "user-2",
+      orderId: "order-1",
+      planCode: "YEARLY",
+      status: "ACTIVE",
+      activatedAt: "2026-11-22T00:00:00.000Z",
+    });
+  });
+
+  renderWithQuery(<TreinadorPage />);
+
+  await waitFor(() => {
+    expect(screen.getByText("carteira ainda não libera")).toBeTruthy();
+  });
+
+  paid = true;
+
+  await waitFor(
+    () => {
+      expect(screen.getByText("Assinatura ativa")).toBeTruthy();
+    },
+    { timeout: 5000 },
+  );
+  expect(screen.queryByText("carteira ainda não libera")).toBeNull();
+}, 8000);

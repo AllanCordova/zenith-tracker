@@ -92,3 +92,61 @@ test("com Assinatura ACTIVE, status mostra a confirmação consultada e não cob
   expect(screen.queryByText("Pendente")).toBeNull();
   expect(chargeOrder).not.toHaveBeenCalled();
 });
+
+const activeSubscription: billing.Subscription = {
+  id: "sub-1",
+  trainerId: "user-2",
+  orderId: "order-paid",
+  planCode: "MONTHLY",
+  status: "ACTIVE",
+  activatedAt: "2026-11-16T00:00:00.000Z",
+};
+
+test("consulta seguinte com assinatura ativa aparece mesmo com o pedido ainda em voo", async () => {
+  saveTrainerSession();
+  let paid = false;
+
+  vi.spyOn(billing, "getCurrentOrder").mockImplementation(() => {
+    if (!paid) {
+      return Promise.resolve(pendingOrder);
+    }
+    return new Promise(() => undefined);
+  });
+  vi.spyOn(billing, "getCurrentSubscription").mockImplementation(() => {
+    if (!paid) {
+      return Promise.resolve(null);
+    }
+    return Promise.resolve(activeSubscription);
+  });
+
+  renderWithQuery(<PagamentoStatusPage />);
+
+  await waitFor(() => {
+    expect(screen.getByText("Pendente")).toBeTruthy();
+  });
+
+  paid = true;
+
+  await waitFor(
+    () => {
+      expect(screen.getByText("Assinatura ativa")).toBeTruthy();
+    },
+    { timeout: 5000 },
+  );
+  expect(screen.queryByText("Pendente")).toBeNull();
+}, 8000);
+
+test("sem pedido pendente e sem assinatura, a tela não fica em branco nem em Pendente", async () => {
+  saveTrainerSession();
+
+  vi.spyOn(billing, "getCurrentOrder").mockResolvedValue(null);
+  vi.spyOn(billing, "getCurrentSubscription").mockResolvedValue(null);
+
+  renderWithQuery(<PagamentoStatusPage />);
+
+  await waitFor(() => {
+    expect(screen.getByText(/carteira ainda não libera/i)).toBeTruthy();
+  });
+  expect(screen.queryByText("Pendente")).toBeNull();
+  expect(screen.queryByText("Assinatura ativa")).toBeNull();
+});

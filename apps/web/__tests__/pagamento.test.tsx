@@ -78,3 +78,28 @@ test("montar /treinador/pagamento mostra o formulário com amount do Pedido PEND
     );
   });
 });
+
+test("sem pedido pendente e com assinatura ativa, o pagamento mostra o status e não fica carregando o formulário", async () => {
+  saveTrainerSession();
+
+  vi.spyOn(billing, "getCurrentOrder").mockResolvedValue(null);
+  vi.spyOn(billing, "getCurrentSubscription").mockResolvedValue({
+    id: "sub-1",
+    trainerId: "user-2",
+    orderId: "order-paid",
+    planCode: "MONTHLY",
+    status: "ACTIVE",
+    activatedAt: "2026-11-16T00:00:00.000Z",
+  });
+  vi.spyOn(billing, "getCheckoutConfig").mockResolvedValue({
+    publicKey: "TEST-PUBLIC-KEY",
+  });
+
+  renderWithQuery(<PagamentoPage />);
+
+  await waitFor(() => {
+    expect(screen.getByText("Assinatura ativa")).toBeTruthy();
+  });
+  expect(screen.queryByText("Carregando formulário…")).toBeNull();
+  expect(screen.queryByTestId("mp-card-form")).toBeNull();
+});

@@ -1,7 +1,7 @@
 import { AxiosHeaders } from "axios";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { http } from "../lib/http";
-import { chargeOrder, getCurrentSubscription } from "../repositories/billing";
+import { chargeOrder, getCurrentOrder, getCurrentSubscription } from "../repositories/billing";
 
 function axiosOk(status: number, data: unknown) {
   return {
@@ -84,4 +84,13 @@ test("getCurrentSubscription chama GET /billing/subscription/current", async () 
 
   expect(http.get).toHaveBeenCalledWith("/billing/subscription/current");
   expect(subscription?.status).toBe("ACTIVE");
+});
+
+test("getCurrentOrder em 404 devolve null para o cache sair do Pedido Pendente", async () => {
+  vi.spyOn(http, "get").mockResolvedValue(axiosOk(404, { message: "Nenhum Pedido Pendente" }));
+
+  const order = await getCurrentOrder();
+
+  expect(http.get).toHaveBeenCalledWith("/billing/orders/current");
+  expect(order).toBeNull();
 });

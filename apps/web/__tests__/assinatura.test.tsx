@@ -184,6 +184,31 @@ test("com assinatura ativa, plano diferente confirma e vai a /treinador/pagament
   });
 });
 
+test("sem pedido pendente e com assinatura ativa, a contratação mostra o status e não volta ao pagamento", async () => {
+  saveTrainerSession();
+
+  vi.spyOn(billing, "getCurrentOrder").mockResolvedValue(null);
+  vi.spyOn(billing, "getCurrentSubscription").mockResolvedValue({
+    id: "sub-1",
+    trainerId: "user-2",
+    orderId: "order-paid",
+    planCode: "MONTHLY",
+    status: "ACTIVE",
+    activatedAt: "2026-11-16T00:00:00.000Z",
+  });
+  vi.spyOn(billing, "listPlans").mockResolvedValue([
+    { planCode: "MONTHLY", amountCents: 4990 },
+    { planCode: "YEARLY", amountCents: 39900 },
+  ]);
+
+  renderWithQuery(<AssinaturaPage />);
+
+  await waitFor(() => {
+    expect(screen.getByText("Assinatura ativa")).toBeTruthy();
+  });
+  expect(push).not.toHaveBeenCalledWith("/treinador/pagamento");
+});
+
 test("sessão de aluno em /treinador/assinatura permanece em /aluno e não cria pedido", async () => {
   saveSession("jwt-aluno", {
     id: "user-1",
