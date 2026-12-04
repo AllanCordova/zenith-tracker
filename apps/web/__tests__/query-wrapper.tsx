@@ -5,7 +5,7 @@ import type { ReactElement, ReactNode } from "react";
 export function createTestQueryClient() {
   return new QueryClient({
     defaultOptions: {
-      queries: { retry: false },
+      queries: { retry: false, refetchOnWindowFocus: false },
       mutations: { retry: false },
     },
   });

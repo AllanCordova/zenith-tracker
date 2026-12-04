@@ -66,10 +66,13 @@ export async function createOrder(input: {
   return response.data.data;
 }
 
-export async function getCurrentOrder(): Promise<Order | undefined> {
+export async function getCurrentOrder(): Promise<Order | null> {
   const response = await http.get<Envelope<Order>>("/billing/orders/current");
   if (response.status === 404) {
-    return undefined;
+    return null;
+  }
+  if (response.status !== 200 || response.data.data == null) {
+    throw new Error("Não deu certo consultar o pedido");
   }
   return response.data.data;
 }

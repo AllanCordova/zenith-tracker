@@ -31,22 +31,21 @@ export default function PagamentoStatusPage() {
     return null;
   }
 
-  const loading =
-    currentOrder.isLoading ||
-    currentOrder.isFetching ||
-    subscription.isLoading ||
-    subscription.isFetching;
   const orderPending = currentOrder.data?.status === "PENDING";
   const active = subscription.data?.status === "ACTIVE";
+  const consulting =
+    !active &&
+    !orderPending &&
+    (currentOrder.isPending || subscription.isPending);
 
   return (
     <ProductShell>
       <main>
         <h1 className="zt-titulo">Status do pagamento</h1>
-        {loading ? (
+        {consulting ? (
           <p className="zt-corpo mt-2">Consultando o Pedido…</p>
         ) : null}
-        {!loading && orderPending && !active ? (
+        {!consulting && orderPending && !active ? (
           <>
             <p className="zt-corpo mt-2">Pendente</p>
             <p className="zt-apoio mt-4" role="status">
@@ -60,12 +59,25 @@ export default function PagamentoStatusPage() {
             </p>
           </>
         ) : null}
-        {!loading && active ? (
+        {active ? (
           <>
             <p className="zt-corpo mt-2">Assinatura ativa</p>
             <p className="zt-apoio mt-4" role="status">
               A notificação do gateway chegou. O pedido foi pago e a carteira
               libera.
+            </p>
+            <p className="zt-corpo mt-6">
+              <Link href="/treinador" className="underline">
+                Voltar ao painel
+              </Link>
+            </p>
+          </>
+        ) : null}
+        {!consulting && !orderPending && !active ? (
+          <>
+            <p className="zt-corpo mt-2">Sem pedido pendente</p>
+            <p className="zt-apoio mt-4" role="status">
+              A carteira ainda não libera.
             </p>
             <p className="zt-corpo mt-6">
               <Link href="/treinador" className="underline">

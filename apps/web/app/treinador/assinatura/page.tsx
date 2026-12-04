@@ -9,6 +9,7 @@ import { FormError } from "@/components/ui/form-error";
 import { useBillingPlans } from "@/hooks/use-billing-plans";
 import { useCreateOrder } from "@/hooks/use-create-order";
 import { useCurrentOrder } from "@/hooks/use-current-order";
+import { useCurrentSubscription } from "@/hooks/use-current-subscription";
 import { areaPathForRole, getAccessToken, getSessionUser } from "@/lib/session";
 import type { PlanCode } from "@/repositories/billing";
 
@@ -31,7 +32,8 @@ export default function AssinaturaPage() {
   const allowed = Boolean(token && role === "TRAINER");
   const plans = useBillingPlans();
   const createOrder = useCreateOrder();
-  const currentOrder = useCurrentOrder(allowed);
+  const currentOrder = useCurrentOrder(allowed, 3000);
+  const subscription = useCurrentSubscription(allowed, 3000);
   const [selected, setSelected] = useState<PlanCode | null>(null);
   const [error, setError] = useState("");
 
@@ -84,6 +86,9 @@ export default function AssinaturaPage() {
       <main>
         <h1 className="zt-titulo">Assinatura</h1>
         <p className="zt-corpo mt-2">Escolha o plano do painel.</p>
+        {subscription.data?.status === "ACTIVE" ? (
+          <p className="zt-corpo mt-6">Assinatura ativa</p>
+        ) : null}
 
         <div className="mt-8 flex flex-col gap-4">
           {(plans.data ?? []).map((plan) => (
