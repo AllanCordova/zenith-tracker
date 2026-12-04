@@ -32,7 +32,11 @@ O banco é o Neon. No Render, API e Next sobem no mesmo Web Service, plano Free:
 
 Os valores ficam na tela de environment do Render. No Git só entram os nomes.
 
-Na API: `DATABASE_URL` é a string do Neon **com pooler**; `DIRECT_URL` é a string **direta**; `JWT_SECRET` é um segredo novo, diferente do de desenvolvimento; `FRONTEND_URL` é a origem pública do Next, sem barra no fim; `PAGAMENTO_ACCESS_TOKEN`, `PAGAMENTO_PUBLIC_KEY` e `PAGAMENTO_WEBHOOK_SECRET` continuam os de **teste**; `PAGAMENTO_NOTIFICATION_URL` é `https://<api>/payments/webhook`.
+Na API: `DATABASE_URL` é a string do Neon **com pooler**; `DIRECT_URL` é a string **direta**; `JWT_SECRET` é um segredo novo, diferente do de desenvolvimento; `FRONTEND_URL` é a origem pública do Next, sem barra no fim; `PAGAMENTO_ACCESS_TOKEN`, `PAGAMENTO_PUBLIC_KEY` e `PAGAMENTO_WEBHOOK_SECRET` continuam os de **teste**.
+
+O pagamento de sucesso no sandbox é o cartão de teste do Mercado Pago, no Checkout Transparente. A tela não aprova o pedido. Titular `APRO`, Mastercard `5031 4332 1540 6351`, CVV `123`, validade futura. O e-mail do cadastro não pode ser o da conta do Mercado Pago. Sem esse cartão não há aprovação.
+
+A Orders API não aceita `notification_url` na cobrança. O webhook fica no painel do Mercado Pago, chave **Teste** (não Produção), evento **Order**, URL `https://zenith-tracker.onrender.com/payments/webhook`. O segredo dessa chave é o `PAGAMENTO_WEBHOOK_SECRET`. A tela de status só consulta: enquanto a notificação não chega, o pedido continua Pendente; quando a Assinatura fica Ativa, a carteira libera.
 
 No Next, definidas **antes** do build: `NEXT_PUBLIC_API_URL` é a origem pública deste serviço, sem barra no fim. `API_INTERNAL_URL` pode ficar vazia: o padrão é `http://127.0.0.1:3001`. Mudar a variável depois do build não altera o JavaScript já gerado.
 

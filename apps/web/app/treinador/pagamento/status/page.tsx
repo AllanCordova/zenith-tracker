@@ -14,8 +14,8 @@ export default function PagamentoStatusPage() {
   const user = getSessionUser();
   const role = user?.role;
   const allowed = Boolean(token && role === "TRAINER");
-  const currentOrder = useCurrentOrder(allowed);
-  const subscription = useCurrentSubscription(allowed);
+  const currentOrder = useCurrentOrder(allowed, 3000);
+  const subscription = useCurrentSubscription(allowed, 3000);
 
   useEffect(() => {
     if (!token) {
@@ -52,6 +52,20 @@ export default function PagamentoStatusPage() {
             <p className="zt-apoio mt-4" role="status">
               A notificação ainda não chegou. O pedido continua Pendente e a
               carteira ainda não libera.
+            </p>
+            <p className="zt-corpo mt-6">
+              <Link href="/treinador" className="underline">
+                Voltar ao painel
+              </Link>
+            </p>
+          </>
+        ) : null}
+        {!loading && active ? (
+          <>
+            <p className="zt-corpo mt-2">Assinatura ativa</p>
+            <p className="zt-apoio mt-4" role="status">
+              A notificação do gateway chegou. O pedido foi pago e a carteira
+              libera.
             </p>
             <p className="zt-corpo mt-6">
               <Link href="/treinador" className="underline">

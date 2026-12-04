@@ -67,3 +67,28 @@ test("com Pedido PENDING e sem webhook, status mostra Pendente e não libera car
   expect(chargeOrder).not.toHaveBeenCalled();
   expect(httpPost).not.toHaveBeenCalled();
 });
+
+test("com Assinatura ACTIVE, status mostra a confirmação consultada e não cobra", async () => {
+  saveTrainerSession();
+
+  vi.spyOn(billing, "getCurrentOrder").mockResolvedValue(undefined);
+  vi.spyOn(billing, "getCurrentSubscription").mockResolvedValue({
+    id: "sub-1",
+    trainerId: "user-2",
+    orderId: "order-paid",
+    planCode: "MONTHLY",
+    status: "ACTIVE",
+    activatedAt: "2026-11-16T00:00:00.000Z",
+  });
+  const chargeOrder = vi.spyOn(billing, "chargeOrder");
+
+  renderWithQuery(<PagamentoStatusPage />);
+
+  await waitFor(() => {
+    expect(screen.getByText("Assinatura ativa")).toBeTruthy();
+  });
+
+  expect(screen.getByRole("status").textContent).toMatch(/gateway chegou/i);
+  expect(screen.queryByText("Pendente")).toBeNull();
+  expect(chargeOrder).not.toHaveBeenCalled();
+});
