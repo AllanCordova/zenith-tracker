@@ -71,7 +71,7 @@ test("com Pedido PENDING e sem webhook, status mostra Pendente e não libera car
 test("com Assinatura ACTIVE, status mostra a confirmação consultada e não cobra", async () => {
   saveTrainerSession();
 
-  vi.spyOn(billing, "getCurrentOrder").mockResolvedValue(undefined);
+  vi.spyOn(billing, "getCurrentOrder").mockResolvedValue(null);
   vi.spyOn(billing, "getCurrentSubscription").mockResolvedValue({
     id: "sub-1",
     trainerId: "user-2",
