@@ -15,7 +15,7 @@ export default function TreinadorPage() {
   const user = getSessionUser();
   const role = user?.role;
   const allowed = Boolean(token && role === "TRAINER");
-  const subscription = useCurrentSubscription(allowed);
+  const subscription = useCurrentSubscription(allowed, 3000);
 
   useEffect(() => {
     if (!token) {
@@ -38,7 +38,7 @@ export default function TreinadorPage() {
   }
 
   const active = subscription.data?.status === "ACTIVE";
-  const loadingSubscription = subscription.isLoading || subscription.isFetching;
+  const loadingSubscription = subscription.isPending;
 
   return (
     <ProductShell>
